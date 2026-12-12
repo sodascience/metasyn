@@ -426,6 +426,20 @@ class Operator(DistributionLike):
         raise ValueError("Incompatible distribution: trying to combine incompatible types"
                          f"{dtypes}")
 
+@dataclass
+class Sort(Operator):
+    """Operator to sort a column."""
+
+    operand: DistributionLike
+
+    def compute(self, *args):
+        pass
+
+    def draw_list(self, n, synth_dict):
+        orig_list = self.operand.draw_list(n, synth_dict)
+        not_nulls = [x for x in orig_list if x is not None]
+        return list(sorted(not_nulls)) + (n-len(not_nulls))*[None]
+
 
 @dataclass
 class IsNull(Operator):
@@ -474,6 +488,10 @@ class IfThenElse(Operator):
         then_dtype = _get_dtype(self.then_operand, var_builder_dict)
         else_dtype = _get_dtype(self.else_operand, var_builder_dict)
         if then_dtype == else_dtype:
+            return then_dtype
+        if then_dtype == "Null":
+            return else_dtype
+        if else_dtype == "Null":
             return then_dtype
         return "Object"
 
