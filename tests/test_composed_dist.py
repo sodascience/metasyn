@@ -208,6 +208,6 @@ def test_sort(dist_class, dtype):
     assert all([x is None for x in sorted_list[start_null:]])
 
     reg = DistributionRegistry.parse("builtin")
-    new_dist = reg.from_dict(sdist.to_dict())
+    new_dist = reg.from_dict({"distribution": sdist.to_dict(), "type": dtype})
     assert isinstance(new_dist, Sort)
     assert isinstance(new_dist.operand, DistributionLike)
