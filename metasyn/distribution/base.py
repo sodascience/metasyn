@@ -16,6 +16,7 @@ which is used to set the class attributes of a distribution.
 
 from __future__ import annotations
 
+import random
 from abc import ABC, abstractclassmethod, abstractmethod
 from copy import deepcopy
 from dataclasses import dataclass, fields
@@ -25,7 +26,6 @@ from typing import Any, Optional, Sequence, Union
 import numpy as np
 import polars as pl
 from numpy import typing as npt
-import random
 
 from metasyn.privacy import BasePrivacy
 from metasyn.util import get_dtype, get_var_type
@@ -693,7 +693,7 @@ class AsType(Operator):
 @dataclass
 class MapTo(Operator):
     """Map source values to (a pool of) values drawn from a distribution.
-    
+
     For example to map IDs to last names, or create a pool of first names for each last name.
     """
 
