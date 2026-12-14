@@ -26,6 +26,7 @@ from typing import Any, Optional, Sequence, Union
 import numpy as np
 import polars as pl
 from numpy import typing as npt
+import random
 
 from metasyn.privacy import BasePrivacy
 from metasyn.util import get_dtype, get_var_type
@@ -776,7 +777,6 @@ class AsType(Operator):
 @dataclass
 class MapTo(Operator):
     """Map source values to (a pool of) values drawn from a distribution.
-
     For example to map IDs to last names, or create a pool of first names for each last name.
     """
 
@@ -813,7 +813,9 @@ class MapTo(Operator):
                 self._value_map[source_value] = pool
             else:
                 pool = self._value_map[source_value]
+
             results.append(self.compute(pool, source_value))
+
         return results
 
 class ColumnReference(DistributionLike):
