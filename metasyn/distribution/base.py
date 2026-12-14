@@ -722,9 +722,6 @@ class AsType(Operator):
         return cls(dist_dict["operand"], dist_dict["to_type"])
 
 
-# def _get_cur_index(synth_dict, ref_name):
-    # if 
-
 class ColumnReference(DistributionLike):
     """Returns the value of another already synthesized column."""
 
@@ -732,8 +729,6 @@ class ColumnReference(DistributionLike):
         self.ref_name = ref_name
         self.offset = offset
         self.default = default
-        # if offset > 0 and ref_name:
-            # raise ValueError("Cannot refer to ")
 
     def _get_cur_index(self, synth_dict):
         if isinstance(synth_dict[self.ref_name], list):
@@ -752,22 +747,10 @@ class ColumnReference(DistributionLike):
     def draw_list(self, n, synth_dict):  # noqa: ARG002
         if self.offset == 0:
             return synth_dict[self.ref_name].to_list()
-        # if self.ref_name in synth_dict:
         if self.offset > 0:
             return self.offset*[self.default] + synth_dict[self.ref_name].to_list()
         else:
             return synth_dict[self.ref_name].to_list() + self.offset*[self.default]
-        # if self.offset > 0:
-            # raise ValueError("Cannot refer to oneself and use values of the future.")
-        # return_list = []
-        # for i in range(n):
-            # if i + self.offset >= 0:
-                # return_list.append(return_list[i+self.offset])
-            # else:
-                # return_list.append(
-                    # self.default if not isinstance(self.default, DistributionLike)
-                    # else self.default.draw_list(1, synth_dict)[0])
-        # return return_list
 
     @property
     def dependencies(self) -> set:
