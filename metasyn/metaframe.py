@@ -419,8 +419,11 @@ class MetaFrame:
             set_global_seeds(seed)
 
         dep_graph = DependencyGraph()
+        draw_single = set()
         for var in self.meta_vars:
-            dep_graph.add(var.name, var.distribution.dependencies)
+            if var.name in var.distribution.dependencies:
+                draw_single.add(var.name)
+            dep_graph.add(var.name, var.distribution.dependencies - {var.name})
 
         synth_dict: dict[str, pl.Series] = {}
         if progress_bar is True or progress_bar is False:
@@ -433,7 +436,8 @@ class MetaFrame:
             desc = var.name[:5] + "…" + var.name[-6:] if len(var.name) > 11 else var.name
             pbar.set_description(f"{desc:>12}")
             pbar.update(1)
-            synth_dict[var.name] = var.draw_series(n, synth_dict, seed=None)
+            one_by_one = var.name in draw_single
+            synth_dict[var.name] = var.draw_series(n, synth_dict, seed=None, one_by_one=one_by_one)
 
         if progress_bar is True:
             pbar.close()

@@ -281,6 +281,10 @@ class DistributionLike(ABC):  #noqa: PLW1641
     def __ge__(self, other):
         return OrOperator(GreaterThanCondition(self, other), EqualsCondition(self, other))
 
+    def draw_single(self, synth_dict: dict | None = None):
+        synth_dict = {} if synth_dict is None else synth_dict
+        return self.draw_list(1, synth_dict)
+
     @property
     def dependencies(self) -> set[str]:
         """The column dependencies of the distribution."""
@@ -342,6 +346,16 @@ class Operator(DistributionLike):
     @abstractmethod
     def compute(self, *args):
         pass
+
+    def draw_single(self, synth_dict: dict | None = None):
+        all_values = {}
+        for op_name in self:
+            val = getattr(self, op_name)
+            if isinstance(val, DistributionLike):
+                all_values[op_name] = val.draw_single(synth_dict)
+            else:
+                all_values[op_name] = val
+        return self.compute(**all_values)
 
     def draw_list(self, n, synth_dict):
         all_lists = {}
@@ -708,14 +722,52 @@ class AsType(Operator):
         return cls(dist_dict["operand"], dist_dict["to_type"])
 
 
+# def _get_cur_index(synth_dict, ref_name):
+    # if 
+
 class ColumnReference(DistributionLike):
     """Returns the value of another already synthesized column."""
 
-    def __init__(self, ref_name):
+    def __init__(self, ref_name, offset: int=0, default: Any = None):
         self.ref_name = ref_name
+        self.offset = offset
+        self.default = default
+        # if offset > 0 and ref_name:
+            # raise ValueError("Cannot refer to ")
+
+    def _get_cur_index(self, synth_dict):
+        if isinstance(synth_dict[self.ref_name], list):
+            return len(synth_dict[self.ref_name])
+        return min(len(col) for col in synth_dict.values())
+
+    def draw_single(self, synth_dict):
+        data = synth_dict[self.ref_name]
+        cur_index = self._get_cur_index(synth_dict)
+        index = cur_index + self.offset
+        if index >= 0 and index < len(data):
+            return data[index]
+        return (self.default if not isinstance(self.default, DistributionLike)
+                else self.default.draw_list(1, synth_dict)[0])
 
     def draw_list(self, n, synth_dict):  # noqa: ARG002
-        return synth_dict[self.ref_name].to_list()
+        if self.offset == 0:
+            return synth_dict[self.ref_name].to_list()
+        # if self.ref_name in synth_dict:
+        if self.offset > 0:
+            return self.offset*[self.default] + synth_dict[self.ref_name].to_list()
+        else:
+            return synth_dict[self.ref_name].to_list() + self.offset*[self.default]
+        # if self.offset > 0:
+            # raise ValueError("Cannot refer to oneself and use values of the future.")
+        # return_list = []
+        # for i in range(n):
+            # if i + self.offset >= 0:
+                # return_list.append(return_list[i+self.offset])
+            # else:
+                # return_list.append(
+                    # self.default if not isinstance(self.default, DistributionLike)
+                    # else self.default.draw_list(1, synth_dict)[0])
+        # return return_list
 
     @property
     def dependencies(self) -> set:
@@ -751,6 +803,10 @@ class ColumnReference(DistributionLike):
 
     def dtype(self, var_builder_dict: dict) -> str:
         try:
+            if var_builder_dict[self.ref_name].name == self.ref_name:
+                return (str(pl.Series([self.default]).dtype.base_type())
+                        if not isinstance(self.default, DistributionLike)
+                        else self.default.dtype(var_builder_dict))
             return var_builder_dict[self.ref_name].dtype
         except KeyError:
             return "unknown"
@@ -776,6 +832,9 @@ class BaseDistribution(DistributionLike):
     """Whether the distribution creates only unique values"""
     version: str = "1.0"
     """Version of the implemented distribution"""
+
+    def draw_single(self, synth_dict: dict | None = None):  # noqa: ARG002
+        return self.draw()
 
     @abstractmethod
     def draw(self) -> object:
