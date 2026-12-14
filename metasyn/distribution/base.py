@@ -25,6 +25,7 @@ from typing import Any, Optional, Sequence, Union
 import numpy as np
 import polars as pl
 from numpy import typing as npt
+import random
 
 from metasyn.privacy import BasePrivacy
 from metasyn.util import get_dtype, get_var_type
@@ -690,22 +691,51 @@ class AsType(Operator):
         return cls(dist_dict["operand"], dist_dict["to_type"])
 
 @dataclass
-class ConsistentFor(Operator):
-    """Operator to ensure the same value for all occurrences of a value in another column."""
+class MapTo(Operator):
+    """Map source values to (a pool of) values drawn from a distribution.
+    
+    For example to map IDs to last names, or create a pool of first names for each last name.
+    """
 
     distribution: Any
-    key_column: Any
+    source_column: Any
+    pool_size: Any
 
     def __post_init__(self):
         self._value_map = {}
 
-    def compute(self, *args: Any, **kwargs: Any) -> Any:  # noqa: ARG002
-        key_column = kwargs.get("key_column")
-        if key_column is None or self.distribution is None:
+    def compute(self, pool, source_value):
+        if source_value is None:
             return None
-        if key_column not in self._value_map:
-            self._value_map[key_column] = self.distribution.draw()
-        return self._value_map[key_column]
+        if source_value not in self._value_map:
+            self._value_map[source_value] = pool
+        return random.choice(self._value_map[source_value])
+
+    def draw_list(self, n, synth_dict):
+        source_values = self.source_column.draw_list(n, synth_dict)
+        results = []
+
+        for source_value in source_values:
+            if source_value is None:
+                results.append(None)
+                continue
+
+            if source_value not in self._value_map:
+                size = (
+                    self.pool_size.draw()
+                    if isinstance(self.pool_size, BaseDistribution)
+                    else self.pool_size
+                )
+                if not isinstance(size, int) or size < 1:
+                    raise ValueError("pool_size must be a positive integer")
+                pool = self.distribution.draw_list(size, synth_dict)
+                self._value_map[source_value] = pool
+            else:
+                pool = self._value_map[source_value]
+
+            results.append(self.compute(pool, source_value))
+
+        return results
 
 class ColumnReference(DistributionLike):
     """Returns the value of another already synthesized column."""
