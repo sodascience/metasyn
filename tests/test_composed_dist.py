@@ -24,6 +24,7 @@ from metasyn.distribution import (
 from metasyn.distribution.base import BaseDistribution, Operator, DistributionLike
 from metasyn.gmf import parse_gmf_dict
 from metasyn.metaframe import MetaFrame
+from metasyn.registry import DistributionRegistry
 
 
 def _compare_dist(dist_orig, dist_new):
@@ -206,3 +207,7 @@ def test_sort(dist_class, dtype):
     assert all([sorted_list[i+1] >= sorted_list[i] for i in range(start_null-1)])
     assert all([x is None for x in sorted_list[start_null:]])
 
+    reg = DistributionRegistry.parse("builtin")
+    new_dist = reg.from_dict(sdist.to_dict())
+    assert isinstance(new_dist, Sort)
+    assert isinstance(new_dist.operand, DistributionLike)
