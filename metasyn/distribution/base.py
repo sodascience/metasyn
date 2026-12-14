@@ -281,7 +281,7 @@ class DistributionLike(ABC):  #noqa: PLW1641
     def __ge__(self, other):
         return OrOperator(GreaterThanCondition(self, other), EqualsCondition(self, other))
 
-    def draw_single(self, synth_dict: dict | None = None):
+    def draw_single(self, synth_dict: dict):
         synth_dict = {} if synth_dict is None else synth_dict
         return self.draw_list(1, synth_dict)
 
@@ -316,7 +316,7 @@ class DistributionLike(ABC):  #noqa: PLW1641
         raise NotImplementedError()
 
     @abstractmethod
-    def dtype(self, var_builder_dict: dict) -> str | None:
+    def dtype(self, var_builder_dict: dict) -> str:
         """Get the dtype of the distribution.
 
         Parameters
@@ -347,7 +347,7 @@ class Operator(DistributionLike):
     def compute(self, *args):
         pass
 
-    def draw_single(self, synth_dict: dict | None = None):
+    def draw_single(self, synth_dict: dict):
         all_values = {}
         for op_name in self:
             val = getattr(self, op_name)
@@ -730,12 +730,12 @@ class ColumnReference(DistributionLike):
         self.offset = offset
         self.default = default
 
-    def _get_cur_index(self, synth_dict):
+    def _get_cur_index(self, synth_dict: dict) -> int:
         if isinstance(synth_dict[self.ref_name], list):
             return len(synth_dict[self.ref_name])
         return min(len(col) for col in synth_dict.values())
 
-    def draw_single(self, synth_dict):
+    def draw_single(self, synth_dict: dict) -> Any:
         data = synth_dict[self.ref_name]
         cur_index = self._get_cur_index(synth_dict)
         index = cur_index + self.offset
@@ -744,7 +744,7 @@ class ColumnReference(DistributionLike):
         return (self.default if not isinstance(self.default, DistributionLike)
                 else self.default.draw_list(1, synth_dict)[0])
 
-    def draw_list(self, n, synth_dict):  # noqa: ARG002
+    def draw_list(self, n: int, synth_dict: dict) -> list:  # noqa: ARG002
         if self.offset == 0:
             return synth_dict[self.ref_name].to_list()
         if self.offset > 0:
@@ -760,10 +760,10 @@ class ColumnReference(DistributionLike):
         pass
 
     @property
-    def name(self):
+    def name(self) -> str:
         return f"ref{{\"{self.ref_name}\"}}"
 
-    def to_dict(self):
+    def to_dict(self) -> dict:
         return {
             "name": self.__class__.__name__,
             "ref_name": self.ref_name,
@@ -787,9 +787,12 @@ class ColumnReference(DistributionLike):
     def dtype(self, var_builder_dict: dict) -> str:
         try:
             if var_builder_dict[self.ref_name].name == self.ref_name:
-                return (str(pl.Series([self.default]).dtype.base_type())
-                        if not isinstance(self.default, DistributionLike)
-                        else self.default.dtype(var_builder_dict))
+                if isinstance(self.default, DistributionLike):
+                    return self.default.dtype(var_builder_dict)
+                return str(pl.Series([self.default]).dtype.base_type())
+                # return (str(pl.Series([self.default]).dtype.base_type())
+                #         if not isinstance(self.default, DistributionLike)
+                #         else self.default.dtype(var_builder_dict))
             return var_builder_dict[self.ref_name].dtype
         except KeyError:
             return "unknown"
@@ -816,7 +819,7 @@ class BaseDistribution(DistributionLike):
     version: str = "1.0"
     """Version of the implemented distribution"""
 
-    def draw_single(self, synth_dict: dict | None = None):  # noqa: ARG002
+    def draw_single(self, synth_dict: dict):  # noqa: ARG002
         return self.draw()
 
     @abstractmethod
