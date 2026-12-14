@@ -714,12 +714,10 @@ class MapTo(Operator):
     def draw_list(self, n, synth_dict):
         source_values = self.source_column.draw_list(n, synth_dict)
         results = []
-
         for source_value in source_values:
             if source_value is None:
                 results.append(None)
                 continue
-
             if source_value not in self._value_map:
                 size = (
                     self.pool_size.draw()
@@ -732,9 +730,7 @@ class MapTo(Operator):
                 self._value_map[source_value] = pool
             else:
                 pool = self._value_map[source_value]
-
             results.append(self.compute(pool, source_value))
-
         return results
 
 class ColumnReference(DistributionLike):
