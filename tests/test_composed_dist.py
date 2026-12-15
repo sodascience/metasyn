@@ -11,10 +11,20 @@ from metasyn.distribution import (
     IfThenElse,
     IsNull,
     NADistribution,
+    Sort,
+    DiscreteUniformDistribution,
+    ContinuousUniformDistribution,
+    TimeUniformDistribution,
+    DateTimeUniformDistribution,
+    DateUniformDistribution,
+    MultinoulliDistribution,
+    RegexDistribution,
+    DurationUniformDistribution,
 )
-from metasyn.distribution.base import BaseDistribution, Operator
+from metasyn.distribution.base import BaseDistribution, Operator, DistributionLike
 from metasyn.gmf import parse_gmf_dict
 from metasyn.metaframe import MetaFrame
+from metasyn.registry import DistributionRegistry
 
 
 def _compare_dist(dist_orig, dist_new):
@@ -168,3 +178,36 @@ def test_astype():
     assert dist.dtype({}) == "Int64"
     assert isinstance(dist.draw_list(1, {})[0], int)
 
+@mark.parametrize("dist_class,dtype", [
+    (DiscreteUniformDistribution, "Int64"),
+    (ContinuousUniformDistribution, "Float64"),
+    (TimeUniformDistribution, "Time"),
+    (DateTimeUniformDistribution, "Datetime"),
+    (DateUniformDistribution, "Date"),
+    (RegexDistribution, "String"),
+    (DurationUniformDistribution, "Duration"),
+    (MultinoulliDistribution, "Categorical"),
+    (NADistribution, "Null"),
+    (IfThenElse(ContinuousUniformDistribution(0, 1) > 0.5, NADistribution(),
+               DiscreteUniformDistribution.default_distribution()), "Int64")
+])
+def test_sort(dist_class, dtype):
+    """Test whether the sort operator works correctly."""
+    n = 100
+    if isinstance(dist_class, DistributionLike):
+        sdist = Sort(dist_class)
+    else:
+        sdist = Sort(dist_class.default_distribution())
+    assert sdist.dtype({}) == dtype
+    sorted_list = sdist.draw_list(n, {})
+    try:
+        start_null = sorted_list.index(None)
+    except ValueError:
+        start_null = n
+    assert all([sorted_list[i+1] >= sorted_list[i] for i in range(start_null-1)])
+    assert all([x is None for x in sorted_list[start_null:]])
+
+    reg = DistributionRegistry.parse("builtin")
+    new_dist = reg.from_dict({"distribution": sdist.to_dict(), "type": dtype})
+    assert isinstance(new_dist, Sort)
+    assert isinstance(new_dist.operand, DistributionLike)
