@@ -178,6 +178,7 @@ def test_astype():
     assert dist.dtype({}) == "Int64"
     assert isinstance(dist.draw_list(1, {})[0], int)
 
+@mark.parametrize("reverse", [True, False])
 @mark.parametrize("dist_class,dtype", [
     (DiscreteUniformDistribution, "Int64"),
     (ContinuousUniformDistribution, "Float64"),
@@ -191,21 +192,29 @@ def test_astype():
     (IfThenElse(ContinuousUniformDistribution(0, 1) > 0.5, NADistribution(),
                DiscreteUniformDistribution.default_distribution()), "Int64")
 ])
-def test_sort(dist_class, dtype):
+def test_sort(dist_class, dtype, reverse):
     """Test whether the sort operator works correctly."""
     n = 100
     if isinstance(dist_class, DistributionLike):
-        sdist = Sort(dist_class)
+        sdist = Sort(dist_class, reverse=reverse)
     else:
-        sdist = Sort(dist_class.default_distribution())
+        sdist = Sort(dist_class.default_distribution(), reverse=reverse)
     assert sdist.dtype({}) == dtype
     sorted_list = sdist.draw_list(n, {})
     try:
-        start_null = sorted_list.index(None)
+        i_null = sorted_list.index(None)
+        nulls = i_null, n
+        not_nulls = 0, i_null
     except ValueError:
-        start_null = n
-    assert all([sorted_list[i+1] >= sorted_list[i] for i in range(start_null-1)])
-    assert all([x is None for x in sorted_list[start_null:]])
+        not_nulls = 0, n
+        nulls = n, n
+    print(sorted_list, nulls, not_nulls)
+    if reverse:
+        assert all([sorted_list[i+1] <= sorted_list[i] for i in range(not_nulls[0], not_nulls[1]-1)])
+    else:
+        assert all([sorted_list[i+1] >= sorted_list[i] for i in range(not_nulls[0], not_nulls[1]-1)])
+
+    assert all([x is None for x in sorted_list[nulls[0]:nulls[1]]])
 
     reg = DistributionRegistry.parse("builtin")
     new_dist = reg.from_dict({"distribution": sdist.to_dict(), "type": dtype})

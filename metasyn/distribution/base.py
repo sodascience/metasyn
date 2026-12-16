@@ -445,13 +445,21 @@ class Sort(Operator):
     """Operator to sort a column."""
 
     operand: DistributionLike
+    reverse: bool = False
 
-    def compute(self, *args):
-        pass
+    def __iter__(self):
+        yield "operand"
+
+    def compute(self, *args, **kwargs):  # noqa: ARG002
+        raise ValueError("Cannot sort list that is generated one by one. This happens when you try"
+                         " to sort a distribution with a column reference to itself. You can "
+                         "however create an intermediate column and sort that.")
 
     def draw_list(self, n, synth_dict):
         orig_list = self.operand.draw_list(n, synth_dict)
         not_nulls = [x for x in orig_list if x is not None]
+        if self.reverse:
+            return list(reversed(sorted(not_nulls))) + (n-len(not_nulls))*[None]
         return list(sorted(not_nulls)) + (n-len(not_nulls))*[None]
 
 
