@@ -772,11 +772,13 @@ class ColumnReference(DistributionLike):
         return f"ref{{\"{self.ref_name}\"}}"
 
     def to_dict(self) -> dict:
+        default = (self.default.to_dict() if isinstance(self.default, DistributionLike)
+                   else self.default)
         return {
             "name": self.__class__.__name__,
             "ref_name": self.ref_name,
             "offset": self.offset,
-            "default": self.default.to_dict() if isinstance(self.default, DistributionLike) else self.default,
+            "default": default,
         }
 
     @classmethod
