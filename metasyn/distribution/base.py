@@ -442,7 +442,19 @@ class Operator(DistributionLike):
 
 @dataclass
 class Sort(Operator):
-    """Operator to sort a column."""
+    """Operator to sort a column.
+
+    None values are put at the end regardless of whether the sort is reversed. The Sort operator can
+    only be used on distributions that are not iteratively computed. An example of this is a
+    distribution with a :class:`ColumnReference` to itself.
+
+    Parameters
+    ----------
+    operand:
+        The distribution like object you would like to sort. Can be any distribution of any type.
+    reverse:
+        Whether to sort in reverse order or not.
+    """
 
     operand: DistributionLike
     reverse: bool = False
@@ -762,9 +774,31 @@ class AsType(Operator):
 
 
 class ColumnReference(DistributionLike):
-    """Returns the value of another already synthesized column."""
+    """Gets the value(s) from a column.
 
-    def __init__(self, ref_name, offset: int=0, default: Any = None):
+    The column reference can be used in two different ways: by referencing another column, or by
+    referencing itself.
+
+    The usual usage is referencing another column, in which case the values are simply copied.
+
+    When self-referencing, it behaviors changes. It will force the values to be calculated one
+    by one, and it can read the values that have been generated in the current column. It can use
+    negative offsets to refer to previous values.
+
+    Parameters
+    ----------
+    ref_name:
+        Name of the column to be copied/calculated.
+    offset:
+        The row index offset from which to read the value. For example with offset=-1, the row
+        before the current row is being referenced. For self-references, only offsets smaller than
+        0 should be used.
+    default:
+        Default value to be used when the index is out of range. Can be used for setting the
+        starting values. The default can be either a literal value, or a distirbution itself.
+    """
+
+    def __init__(self, ref_name, offset: int = 0, default: Any = None):
         self.ref_name = ref_name
         self.offset = offset
         self.default = default
