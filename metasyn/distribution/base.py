@@ -412,8 +412,8 @@ class Operator(DistributionLike):
         }
 
     @classmethod
-    def from_dict(cls, dist_dict) -> Operator:
-        return cls(*dist_dict["operands"])
+    def from_dict(cls, dist_dict, reg) -> Operator:
+        return cls(*[reg.convert_dist_dict(x) for x in dist_dict["operands"]])
 
     def dtype(self, var_builder_dict: dict) -> str:
         return self.combine_dtypes(*[_get_dtype(d, var_builder_dict) for d in self.operands])
@@ -726,8 +726,8 @@ class AsType(Operator):
         }
 
     @classmethod
-    def from_dict(cls, dist_dict) -> AsType:
-        return cls(dist_dict["operand"], dist_dict["to_type"])
+    def from_dict(cls, dist_dict, reg) -> AsType:
+        return cls(reg.convert_dist_dict(dist_dict["operand"]), dist_dict["to_type"])
 
 
 class ColumnReference(DistributionLike):
@@ -775,11 +775,17 @@ class ColumnReference(DistributionLike):
         return {
             "name": self.__class__.__name__,
             "ref_name": self.ref_name,
+            "offset": self.offset,
+            "default": self.default.to_dict() if isinstance(self.default, DistributionLike) else self.default,
         }
 
     @classmethod
-    def from_dict(cls, dist_dict) -> ColumnReference:
-        return cls(dist_dict["ref_name"])
+    def from_dict(cls, dist_dict, reg) -> ColumnReference:
+        default = dist_dict.get("default", None)
+        # if isinstance(default, dict):
+            # default = reg.convert_dist_dict(default)
+        return cls(dist_dict["ref_name"], offset=dist_dict.get("offset", 0),
+                   default=reg.convert_dist_dict(default))
 
     @classmethod
     def schema(cls) -> dict:
@@ -788,6 +794,8 @@ class ColumnReference(DistributionLike):
             "properties": {
                 "name": {"type": "string"},
                 "ref_name": {"type": "string"},
+                "offset": {"type": "integer"},
+                "default": {},
             },
             "required": ["name", "ref_name"],
         }
@@ -798,9 +806,6 @@ class ColumnReference(DistributionLike):
                 if isinstance(self.default, DistributionLike):
                     return self.default.dtype(var_builder_dict)
                 return str(pl.Series([self.default]).dtype.base_type())
-                # return (str(pl.Series([self.default]).dtype.base_type())
-                #         if not isinstance(self.default, DistributionLike)
-                #         else self.default.dtype(var_builder_dict))
             return var_builder_dict[self.ref_name].dtype
         except KeyError:
             return "unknown"

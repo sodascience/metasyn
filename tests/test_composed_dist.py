@@ -1,3 +1,4 @@
+import polars as pl
 import pytest
 from pytest import mark
 
@@ -5,23 +6,24 @@ from metasyn.builder import MetaFrameBuilder, VarBuilder
 from metasyn.distribution import (
     AsType,
     ColumnReference,
-    DiscreteConstantDistribution,
-    StringConstantDistribution,
     ContinuousConstantDistribution,
-    IfThenElse,
-    IsNull,
-    NADistribution,
-    Sort,
-    DiscreteUniformDistribution,
+    ContinuousNormalDistribution,
     ContinuousUniformDistribution,
-    TimeUniformDistribution,
     DateTimeUniformDistribution,
     DateUniformDistribution,
-    MultinoulliDistribution,
-    RegexDistribution,
+    DiscreteConstantDistribution,
+    DiscreteUniformDistribution,
     DurationUniformDistribution,
+    IfThenElse,
+    IsNull,
+    MultinoulliDistribution,
+    NADistribution,
+    RegexDistribution,
+    Sort,
+    StringConstantDistribution,
+    TimeUniformDistribution,
 )
-from metasyn.distribution.base import BaseDistribution, Operator, DistributionLike
+from metasyn.distribution.base import BaseDistribution, DistributionLike, Operator
 from metasyn.gmf import parse_gmf_dict
 from metasyn.metaframe import MetaFrame
 from metasyn.registry import DistributionRegistry
@@ -220,3 +222,27 @@ def test_sort(dist_class, dtype, reverse):
     new_dist = reg.from_dict({"distribution": sdist.to_dict(), "type": dtype})
     assert isinstance(new_dist, Sort)
     assert isinstance(new_dist.operand, DistributionLike)
+
+def test_sort_error():
+    dist = Sort(ContinuousUniformDistribution(0, 10))
+    with pytest.raises(ValueError):
+        dist.draw_single({})
+
+@mark.parametrize("save_load", [True, False])
+def test_iterative_distribution(tmpdir, save_load):
+    mf_file = tmpdir / "test.json"
+    builder = MetaFrameBuilder(auto_add_column=True, n_rows=10)
+    builder["time"].distribution = ColumnReference("time", offset=-1, default=DiscreteConstantDistribution(0)) + 1
+    builder["time_series"].distribution = ColumnReference("time_series", offset=-1, default=0.0) + ContinuousNormalDistribution(0, 1) + 0.03
+    builder["fib"].distribution = ColumnReference("fib", offset=-1, default=1) + ColumnReference("fib", offset=-2, default=0)
+    mf = builder.fit()
+    if save_load:
+        mf.save_json(mf_file)
+        mf = MetaFrame.load_json(mf_file)
+    assert isinstance(mf, MetaFrame)
+    df = mf.synthesize()
+    print(df)
+    print(mf)
+    assert df["fib"].dtype == pl.Int64
+    assert df["fib"][9] == 55
+    assert df["time"][9] == 10
