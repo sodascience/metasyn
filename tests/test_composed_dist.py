@@ -87,10 +87,12 @@ def _compare_dist(dist_orig, dist_new):
         (AsType(StringConstantDistribution("2.6"), "float"), 2.6, "Float64"),
         (AsType(StringConstantDistribution("2"), "int"), 2, "Int64"),
         (AsType(ContinuousConstantDistribution(2.5), "int"), 2, "Int64"),
-        (IfThenElse(True, 1, 5.5), 1, "Object")
+        (IfThenElse(True, 1, 5.5), 1, "Object"),
+        (Sort(ContinuousConstantDistribution(1)), 1.0, "Float64"),
+        (Sort(DiscreteConstantDistribution(1), reverse=True), 1, "Int64"),
     ]
 )
-def test_composed_results(dist, result, dtype):
+def test_composed_results(dist, result, dtype, tmpdir):
     builder = MetaFrameBuilder()
     builder.n_rows = 10
     builder.add_column("test")
@@ -98,7 +100,6 @@ def test_composed_results(dist, result, dtype):
     builder["test"].var_type = "discrete"
     assert builder["test"].dtype == dtype
     mf = builder.fit()
-    # var = builder["test"].fit()
     assert mf.meta_vars[0].draw_series(1, {})[0] == result
     mf_dict = mf.to_dict()
     parse_gmf_dict(mf_dict, validate=True)
@@ -107,8 +108,8 @@ def test_composed_results(dist, result, dtype):
     # new_mf = MetaFrame.load_json(tmpdir / "test.json")
     assert _compare_dist(mf["test"].distribution, new_mf["test"].distribution)
     assert mf["test"].dtype == new_mf["test"].dtype
-    # assert new_mf["test"].distribution.__class__ == mf["test"].distribution.__class__
-    # assert new_mf["test"].distribution._param_dict() == mf["test"].distribution._param_dict()
+    assert new_mf["test"].distribution.__class__ == mf["test"].distribution.__class__
+
 
 @mark.parametrize(
     "dist,deps",
@@ -210,7 +211,6 @@ def test_sort(dist_class, dtype, reverse):
     except ValueError:
         not_nulls = 0, n
         nulls = n, n
-    print(sorted_list, nulls, not_nulls)
     if reverse:
         assert all([sorted_list[i+1] <= sorted_list[i] for i in range(not_nulls[0], not_nulls[1]-1)])
     else:
@@ -227,6 +227,17 @@ def test_sort_error():
     dist = Sort(ContinuousUniformDistribution(0, 10))
     with pytest.raises(ValueError):
         dist.draw_single({})
+
+def test_sort_saveload(tmpdir):
+    mf_file = tmpdir/"test.json"
+    dist = Sort(ContinuousNormalDistribution(0, 1), reverse=True)
+    builder = MetaFrameBuilder(n_rows=10, auto_add_column=True)
+    builder["sorted"].distribution = dist
+    mf = builder.fit()
+    mf.save_json(mf_file)
+    mf = MetaFrame.load_json(mf_file)
+    assert mf["sorted"].distribution.reverse
+    assert isinstance(mf["sorted"].distribution.operand, BaseDistribution)
 
 @mark.parametrize("save_load", [True, False])
 def test_iterative_distribution(tmpdir, save_load):

@@ -463,6 +463,37 @@ class Sort(Operator):
         return list(sorted(not_nulls)) + (n-len(not_nulls))*[None]
 
 
+    def to_dict(self):
+        return {
+            "name": self.__class__.__name__,
+            "operands": [op.to_dict() if isinstance(op, DistributionLike) else op
+                         for op in self.operands],
+            "reverse": self.reverse
+        }
+
+    @classmethod
+    def schema(cls):
+        return {
+            "type": "object",
+            "properties": {
+                "name": {"const": cls.__name__},
+                "operands": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 1,
+                },
+                "reverse": {"type": "boolean"}
+            },
+            "required": ["name", "operands"]
+        }
+
+    @classmethod
+    def from_dict(cls, dist_dict, reg) -> Operator:
+        return cls(reg.convert_dist_dict(dist_dict["operands"][0]),
+                   reverse=dist_dict.get("reverse", False))
+
+
+
 @dataclass
 class IsNull(Operator):
     """Operator to test whether a column is None/null."""
