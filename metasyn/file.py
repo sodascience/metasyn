@@ -532,7 +532,8 @@ class CsvFileInterface(BaseFileInterface):
     @classmethod
     def read_file(cls, fp: Union[Path, str], separator: Optional[str] = None, eol_char: str = "\n",
                   quote_char: str = '"', null_values: Union[None, str, list[str]] = None,
-                  encoding="utf-8", **kwargs):
+                  encoding="utf-8", date_format: str|None = None, time_format: str|None = None,
+                  datetime_format: str|None = None, **kwargs):
         r"""Read a csv file.
 
         See :func:`read_csv` for more detail.
@@ -585,6 +586,9 @@ class CsvFileInterface(BaseFileInterface):
             "quote_char": quote_char,
             "null_value": null_values[0],
             "encoding": encoding,
+            "date_format": date_format,
+            "time_format": time_format,
+            "datetime_format": datetime_format,
         }
         return df, cls(metadata, Path(fp).name)
 
