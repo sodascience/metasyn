@@ -113,7 +113,7 @@ class MultinoulliDistribution(BaseDistribution):
         else:
             for lab, count in zip(labels, counts):
                 # account for missing values / missing categories
-                # We assign a penaltyof -30 ~ p~=10^-13
+                # We assign a penalty of -30 ~ p~=10^-13
                 log_lik += count*(np.log(pdict[lab]) if lab in pdict else -IMPOSSIBLE_VALUE_PENALTY)
             n_parameters = len(self.probs)-1
 
