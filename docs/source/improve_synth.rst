@@ -582,7 +582,7 @@ able to reference its own column with :class:`metasyn.distribution.base.ColumnRe
       builder["time"].distribution = ColumnReference("time", offset=-1, default=0) + 10
 
       # A natural looking time series that has a small drift upwards
-      builder["time-series"].distribution = ColumnReference("time_series", offset=-1, default=0) + ContinuousNormalDistribution(0, 1) + 0.02
+      builder["time-series"].distribution = ColumnReference("time-series", offset=-1, default=0) + ContinuousNormalDistribution(0, 1) + 0.02
 
    .. code-block:: python
 
@@ -592,6 +592,6 @@ able to reference its own column with :class:`metasyn.distribution.base.ColumnRe
          {"name": "time", "distribution": ColumnReference("time", offset=-1, default=0) + 10},
 
          # A natural looking time series that has a small drift upwards
-         {"name": "time", "distribution": ColumnReference("time_series", offset=-1, default=0) + ContinuousNormalDistribution(0, 1) + 0.02}
+         {"name": "time-series", "distribution": ColumnReference("time_series", offset=-1, default=0) + ContinuousNormalDistribution(0, 1) + 0.02}
       ]
 
