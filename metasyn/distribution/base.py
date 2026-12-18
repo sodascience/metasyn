@@ -16,6 +16,7 @@ which is used to set the class attributes of a distribution.
 
 from __future__ import annotations
 
+import random
 from abc import ABC, abstractclassmethod, abstractmethod
 from copy import deepcopy
 from dataclasses import dataclass, fields
@@ -281,6 +282,10 @@ class DistributionLike(ABC):  #noqa: PLW1641
     def __ge__(self, other):
         return OrOperator(GreaterThanCondition(self, other), EqualsCondition(self, other))
 
+    def draw_single(self, synth_dict: dict):
+        synth_dict = {} if synth_dict is None else synth_dict
+        return self.draw_list(1, synth_dict)
+
     @property
     def dependencies(self) -> set[str]:
         """The column dependencies of the distribution."""
@@ -312,7 +317,7 @@ class DistributionLike(ABC):  #noqa: PLW1641
         raise NotImplementedError()
 
     @abstractmethod
-    def dtype(self, var_builder_dict: dict) -> str | None:
+    def dtype(self, var_builder_dict: dict) -> str:
         """Get the dtype of the distribution.
 
         Parameters
@@ -342,6 +347,16 @@ class Operator(DistributionLike):
     @abstractmethod
     def compute(self, *args):
         pass
+
+    def draw_single(self, synth_dict: dict):
+        all_values = {}
+        for op_name in self:
+            val = getattr(self, op_name)
+            if isinstance(val, DistributionLike):
+                all_values[op_name] = val.draw_single(synth_dict)
+            else:
+                all_values[op_name] = val
+        return self.compute(**all_values)
 
     def draw_list(self, n, synth_dict):
         all_lists = {}
@@ -398,8 +413,8 @@ class Operator(DistributionLike):
         }
 
     @classmethod
-    def from_dict(cls, dist_dict) -> Operator:
-        return cls(*dist_dict["operands"])
+    def from_dict(cls, dist_dict, reg) -> Operator:
+        return cls(*[reg.convert_dist_dict(x) for x in dist_dict["operands"]])
 
     def dtype(self, var_builder_dict: dict) -> str:
         return self.combine_dtypes(*[_get_dtype(d, var_builder_dict) for d in self.operands])
@@ -428,17 +443,100 @@ class Operator(DistributionLike):
 
 @dataclass
 class Sort(Operator):
-    """Operator to sort a column."""
+    """Operator to sort a column.
+
+    None values are put at the end regardless of whether the sort is reversed. The Sort operator can
+    only be used on distributions that are not iteratively computed. An example of this is a
+    distribution with a :class:`ColumnReference` to itself.
+
+    Parameters
+    ----------
+    operand:
+        The distribution like object you would like to sort. Can be any distribution of any type.
+    reverse:
+        Whether to sort in reverse order or not.
+    """
 
     operand: DistributionLike
+    reverse: bool = False
 
-    def compute(self, *args):
-        pass
+    def __iter__(self):
+        yield "operand"
+
+    def compute(self, *args, **kwargs):  # noqa: ARG002
+        raise ValueError("Cannot sort list that is generated one by one. This happens when you try"
+                         " to sort a distribution with a column reference to itself. You can "
+                         "however create an intermediate column and sort that.")
 
     def draw_list(self, n, synth_dict):
         orig_list = self.operand.draw_list(n, synth_dict)
         not_nulls = [x for x in orig_list if x is not None]
+        if self.reverse:
+            return list(reversed(sorted(not_nulls))) + (n-len(not_nulls))*[None]
         return list(sorted(not_nulls)) + (n-len(not_nulls))*[None]
+
+
+    def to_dict(self):
+        return {
+            "name": self.__class__.__name__,
+            "operands": [op.to_dict() if isinstance(op, DistributionLike) else op
+                         for op in self.operands],
+            "reverse": self.reverse
+        }
+
+    @classmethod
+    def schema(cls):
+        return {
+            "type": "object",
+            "properties": {
+                "name": {"const": cls.__name__},
+                "operands": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 1,
+                },
+                "reverse": {"type": "boolean"}
+            },
+            "required": ["name", "operands"]
+        }
+
+    @classmethod
+    def from_dict(cls, dist_dict, reg) -> Operator:
+        return cls(reg.convert_dist_dict(dist_dict["operands"][0]),
+                   reverse=dist_dict.get("reverse", False))
+
+
+
+@dataclass
+class ComposeCategorical(Operator):
+    label_distribution: DistributionLike
+    counts: DistributionLike | Any
+
+    def compute(self, *args):  # noqa: ARG002
+        raise ValueError("Not available in one-by-one form.")
+
+    def draw_list(self, n, synth_dict: dict):
+        tot_counts = 0
+        labels = []
+        while tot_counts < n:
+            if isinstance(self.counts, DistributionLike):
+                new_count = self.counts.draw_single(synth_dict)
+            else:
+                new_count = self.counts
+            if isinstance(new_count, float):
+                new_count = round(new_count)
+            if not isinstance(new_count, int):
+                raise ValueError(f"Cannot use count with type ({type(new_count)}), use integer "
+                                 "distribution or value.")
+            new_count = self.counts.draw_single(synth_dict) if isinstance(self.counts, DistributionLike) else self.counts
+            labels = labels + (min(n-tot_counts, max(1, new_count))*[self.label_distribution.draw_single(synth_dict)])
+            tot_counts += new_count
+        random.shuffle(labels)
+        return labels
+
+    def dtype(self, var_builder_dict):
+        return self.label_distribution.dtype(var_builder_dict)
+
 
 
 @dataclass
@@ -704,18 +802,61 @@ class AsType(Operator):
         }
 
     @classmethod
-    def from_dict(cls, dist_dict) -> AsType:
-        return cls(dist_dict["operand"], dist_dict["to_type"])
+    def from_dict(cls, dist_dict, reg) -> AsType:
+        return cls(reg.convert_dist_dict(dist_dict["operand"]), dist_dict["to_type"])
 
 
 class ColumnReference(DistributionLike):
-    """Returns the value of another already synthesized column."""
+    """Gets the value(s) from a column.
 
-    def __init__(self, ref_name):
+    The column reference can be used in two different ways: by referencing another column, or by
+    referencing itself.
+
+    The usual usage is referencing another column, in which case the values are simply copied.
+
+    When self-referencing, it behaviors changes. It will force the values to be calculated one
+    by one, and it can read the values that have been generated in the current column. It can use
+    negative offsets to refer to previous values.
+
+    Parameters
+    ----------
+    ref_name:
+        Name of the column to be copied/calculated.
+    offset:
+        The row index offset from which to read the value. For example with offset=-1, the row
+        before the current row is being referenced. For self-references, only offsets smaller than
+        0 should be used.
+    default:
+        Default value to be used when the index is out of range. Can be used for setting the
+        starting values. The default can be either a literal value, or a distirbution itself.
+    """
+
+    def __init__(self, ref_name, offset: int = 0, default: Any = None):
         self.ref_name = ref_name
+        self.offset = offset
+        self.default = default
 
-    def draw_list(self, n, synth_dict):  # noqa: ARG002
-        return synth_dict[self.ref_name].to_list()
+    def _get_cur_index(self, synth_dict: dict) -> int:
+        if isinstance(synth_dict[self.ref_name], list):
+            return len(synth_dict[self.ref_name])
+        return min(len(col) for col in synth_dict.values())
+
+    def draw_single(self, synth_dict: dict) -> Any:
+        data = synth_dict[self.ref_name]
+        cur_index = self._get_cur_index(synth_dict)
+        index = cur_index + self.offset
+        if index >= 0 and index < len(data):
+            return data[index]
+        return (self.default if not isinstance(self.default, DistributionLike)
+                else self.default.draw_list(1, synth_dict)[0])
+
+    def draw_list(self, n: int, synth_dict: dict) -> list:  # noqa: ARG002
+        if self.offset == 0:
+            return synth_dict[self.ref_name].to_list()
+        if self.offset > 0:
+            return self.offset*[self.default] + synth_dict[self.ref_name].to_list()
+        else:
+            return synth_dict[self.ref_name].to_list() + self.offset*[self.default]
 
     @property
     def dependencies(self) -> set:
@@ -725,18 +866,26 @@ class ColumnReference(DistributionLike):
         pass
 
     @property
-    def name(self):
+    def name(self) -> str:
         return f"ref{{\"{self.ref_name}\"}}"
 
-    def to_dict(self):
+    def to_dict(self) -> dict:
+        default = (self.default.to_dict() if isinstance(self.default, DistributionLike)
+                   else self.default)
         return {
             "name": self.__class__.__name__,
             "ref_name": self.ref_name,
+            "offset": self.offset,
+            "default": default,
         }
 
     @classmethod
-    def from_dict(cls, dist_dict) -> ColumnReference:
-        return cls(dist_dict["ref_name"])
+    def from_dict(cls, dist_dict, reg) -> ColumnReference:
+        default = dist_dict.get("default", None)
+        # if isinstance(default, dict):
+            # default = reg.convert_dist_dict(default)
+        return cls(dist_dict["ref_name"], offset=dist_dict.get("offset", 0),
+                   default=reg.convert_dist_dict(default))
 
     @classmethod
     def schema(cls) -> dict:
@@ -745,12 +894,18 @@ class ColumnReference(DistributionLike):
             "properties": {
                 "name": {"type": "string"},
                 "ref_name": {"type": "string"},
+                "offset": {"type": "integer"},
+                "default": {},
             },
             "required": ["name", "ref_name"],
         }
 
     def dtype(self, var_builder_dict: dict) -> str:
         try:
+            if var_builder_dict[self.ref_name].name == self.ref_name:
+                if isinstance(self.default, DistributionLike):
+                    return self.default.dtype(var_builder_dict)
+                return str(pl.Series([self.default]).dtype.base_type())
             return var_builder_dict[self.ref_name].dtype
         except KeyError:
             return "unknown"
@@ -776,6 +931,9 @@ class BaseDistribution(DistributionLike):
     """Whether the distribution creates only unique values"""
     version: str = "1.0"
     """Version of the implemented distribution"""
+
+    def draw_single(self, synth_dict: dict):  # noqa: ARG002
+        return self.draw()
 
     @abstractmethod
     def draw(self) -> object:

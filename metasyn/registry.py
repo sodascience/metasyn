@@ -232,9 +232,9 @@ class DistributionRegistry():
         BaseDistribution:
             Distribution representing the dictionary.
         """
-        return self._convert_dict(var_dict["distribution"], var_dict.get("type", None))
+        return self.convert_dist_dict(var_dict["distribution"], var_dict.get("type", None))
 
-    def _convert_dict(self, dist_dict, var_type):
+    def convert_dist_dict(self, dist_dict, var_type=None):
         if not isinstance(dist_dict, dict):
             return dist_dict
         try:
@@ -246,23 +246,15 @@ class DistributionRegistry():
             except KeyError:
                 dist_name = dist_dict["implements"]
 
-        if "operands" in dist_dict:
-            operands = [self._convert_dict(op_dict, var_type) for op_dict in dist_dict["operands"]]
-            dist_dict["operands"] = operands
-
-        if "operand" in dist_dict:
-            operand = self._convert_dict(dist_dict["operand"], var_type)
-            dist_dict["operand"] = operand
-
         version = dist_dict.get("version", "1.0")
-
 
         # Operators
         if "unique" not in dist_dict:
             for op_class in builtin_operators:
                 if op_class.__name__ == dist_dict["name"]:
-                    return op_class.from_dict(dist_dict)
+                    return op_class.from_dict(dist_dict, self)
 
+        # Distributions
         unique = dist_dict["unique"]
         dist_class = self.find_distribution(dist_name, version=version,
                                             var_type=var_type, unique=unique)
