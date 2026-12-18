@@ -111,7 +111,7 @@ class MetaVar:
         return f"MetaVar <{self.name}, {self.distribution.__class__.__name__}>"
 
     def draw_series(self, n: int, synth_dict: dict | None = None,
-                    seed: Optional[int] = None) -> pl.Series:
+                    seed: Optional[int] = None, one_by_one: bool = False) -> pl.Series:
         """Draw a new synthetic series from the metadata.
 
         Parameters
@@ -135,7 +135,13 @@ class MetaVar:
 
         self.distribution.draw_reset()
         synth_dict = {} if synth_dict is None else synth_dict
-        value_list = self.distribution.draw_list(n, synth_dict)
+        if one_by_one:
+            synth_dict[self.name] = []
+            for i in range(n):
+                synth_dict[self.name].append(self.distribution.draw_single(synth_dict))
+            value_list = synth_dict.pop(self.name)
+        else:
+            value_list = self.distribution.draw_list(n, synth_dict)
         if self.dtype is None:
             self.dtype = str(pl.Series(value_list).dtype)
 

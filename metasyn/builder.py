@@ -241,22 +241,17 @@ class VarBuilder():
             return self._distribution.dtype(var_dict)
         if self._distribution is None or not isinstance(self._distribution, dict):
             return None
-        try:
-            if "parameters" in self._distribution:
-                dist_class = self.registry.find_distribution(
-                    self._distribution.get("name", self._distribution.get("implements")),
-                    dtype=get_dtype(self._distribution.get("dtype",
-                                    self._distribution.get("var_type"))),
-                    unique=self._distribution.get("unique", False),
-                    version=self._distribution.get("version", None))
-                dist = dist_class(**self._distribution["parameters"])
-            else:
-                dist = self.registry.from_dict(self._distribution)
-            return dist.dtype(var_dict)
-        except Exception:
-            pass
-        return None
-
+        if "parameters" in self._distribution:
+            dist_class = self.registry.find_distribution(
+                self._distribution.get("name", self._distribution.get("implements")),
+                dtype=get_dtype(self._distribution.get("dtype",
+                                self._distribution.get("var_type"))),
+                unique=self._distribution.get("unique", False),
+                version=self._distribution.get("version", None))
+            dist = dist_class(**self._distribution["parameters"])
+        else:
+            dist = self.registry.from_dict(self._distribution)
+        return dist.dtype(var_dict)
 
     @dtype.setter
     def dtype(self, val):

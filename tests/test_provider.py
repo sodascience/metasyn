@@ -10,7 +10,6 @@ from metasyn.distribution.normal import ContinuousNormalDistribution, DiscreteNo
 from metasyn.distribution.regex import RegexDistribution, UniqueRegexDistribution
 from metasyn.distribution.uniform import ContinuousUniformDistribution, DiscreteUniformDistribution
 from metasyn.registry import DistributionRegistry
-# from metasyn.varspec import DistributionSpec, VarSpec
 
 
 @mark.parametrize("input", ["builtin", "fake-name"])
@@ -23,65 +22,6 @@ def test_plist_init(input):
         plist = DistributionRegistry.parse(input)
         assert issubclass(plist.find_distribution("core.regex", var_type="string"),
                           BaseDistribution)
-
-
-# @metadist(version="1.0")
-# class UniformTest1(ContinuousUniformDistribution):
-#     """Version 1.0 for legacy tests."""
-
-
-# @metadist(version="1.1")
-# class UniformTest11(UniformDistribution):
-#     """Version 1.1 for legacy tests."""
-
-
-# @metadist(version="2.0")
-# class UniformTest2(UniformDistribution):
-#     """Version 2.0 for legacy tests."""
-
-
-# class CheckProvider(BuiltinDistributionProvider):
-#     """Provider for legacy tests."""
-
-#     distributions = [UniformTest2]
-#     legacy_distributions = [UniformTest1, UniformTest11]
-
-
-# class LegacyOnly(BuiltinDistributionProvider):
-#     """Provider with deprecated uniform distributions."""
-
-#     distributions = [MultinoulliDistribution]
-#     legacy_distributions = [UniformTest1, UniformTest11, UniformTest2]
-
-
-# def test_legacy():
-#     """Test whether the legacy system/distributions work."""
-#     plist = DistributionRegistry(CheckProvider)
-#     assert issubclass(plist.find_distribution("core.uniform", var_type="continuous"), UniformTest2)
-#     with pytest.warns():  # version 1.1 is deprecated
-#         assert issubclass(
-#             plist.find_distribution(
-#                 "core.uniform", var_type="continuous", version="1.1"), UniformTest11)
-#     with pytest.warns():  # version 1.0 is deprecated
-#         assert issubclass(
-#             plist.find_distribution("core.uniform", var_type="continuous", version="1.0"),
-#             UniformTest1)
-#     with pytest.warns():  # version 1.2 does not exist, so 1.1 should be chosen.
-#         assert issubclass(
-#             plist.find_distribution("core.uniform", var_type="continuous", version="1.2"),
-#             UniformTest11)
-#     with pytest.raises(ValueError):  # No version 0.x available
-#         plist.find_distribution("core.uniform", var_type="continuous", version="0.9")
-#     with pytest.warns():  # No version 2.1 available, but 2.0 is.
-#         assert issubclass(
-#             plist.find_distribution("core.uniform", var_type="continuous", version="2.1"),
-#             UniformTest2)
-
-#     plist = DistributionRegistry(LegacyOnly)
-#     with pytest.warns():  # core.uniform is deprecated.
-#         assert issubclass(
-#             plist.find_distribution("core.uniform", var_type="continuous"),
-#             UniformTest2)
 
 
 @mark.parametrize(
@@ -110,24 +50,12 @@ def test_find_distribution(dist_str, var_type, is_unique, dist):
                                                 unique=is_unique)
     assert new_class == dist_class
 
-# def test_create_distribution():
-#     dist_spec = DistributionSpec("uniform", False, parameters={"lower": 10, "upper": 20})
-#     var_spec = VarSpec("test", dist_spec, var_type="continuous")
-#     registry_list = DistributionRegistry.parse("builtin")
 
-#     assert isinstance(registry_list.create(var_spec), ContinuousUniformDistribution)
-
-#     # Error with missing parameters
-#     var_spec.dist_spec.parameters.pop("lower")
-#     with pytest.raises(ValueError):
-#         registry_list.create(var_spec)
-
-#     # Error with unknown parameters
-#     with pytest.raises(TypeError):
-#         var_spec.dist_spec.parameters["unknown"] = 1
-#         registry_list.create(var_spec)
-
-#     # Error when name is not given.
-#     with pytest.raises(ValueError):
-#         var_spec.dist_spec.name = None
-#         registry_list.create(var_spec)
+def test_find_fitter():
+    registry = DistributionRegistry.parse("builtin")
+    with pytest.raises(ValueError):
+        registry.find_fitters("uniform", None)
+    with pytest.raises(ValueError):
+        registry.find_fitters("unknown", None)
+    with pytest.raises(ValueError):
+        registry.find_fitters("uniform", var_type="string")
