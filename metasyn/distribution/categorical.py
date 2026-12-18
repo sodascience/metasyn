@@ -10,6 +10,7 @@ import numpy.typing as npt
 import polars as pl
 
 from metasyn.distribution.base import (
+    IMPOSSIBLE_VALUE_PENALTY,
     BaseDistribution,
     BaseFitter,
     builtin_fitter,
@@ -112,8 +113,8 @@ class MultinoulliDistribution(BaseDistribution):
         else:
             for lab, count in zip(labels, counts):
                 # account for missing values / missing categories
-                # by setting default of .get to 1 (add log(1)=0 to log_lik)
-                log_lik += count * np.log(pdict.get(lab, 1))
+                # We assign a penaltyof -30 ~ p~=10^-13
+                log_lik += count*(np.log(pdict[lab]) if lab in pdict else -IMPOSSIBLE_VALUE_PENALTY)
             n_parameters = len(self.probs)-1
 
         return np.log(len(series))*n_parameters - 2*log_lik
@@ -160,9 +161,11 @@ class MultinoulliDistribution(BaseDistribution):
         theta_sum = np.sum(theta) + num_zero_cat*theta_zero
         theta_dict = dict(zip(self.labels, theta))
         for lab, count in zip(labels, counts):
-            cur_theta = theta_dict.get(lab, theta_zero)
-            cur_prob = cur_theta/theta_sum
-            log_lik += count * np.log(cur_prob)
+            if lab in theta_dict:
+                cur_log_like = np.log(theta_dict[lab]/theta_sum)
+            else:
+                cur_log_like = -IMPOSSIBLE_VALUE_PENALTY
+            log_lik += count * cur_log_like
         return log_lik
 
     @classmethod
