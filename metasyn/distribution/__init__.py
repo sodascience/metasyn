@@ -29,6 +29,7 @@ from metasyn.distribution.base import (
     PowerOperator,
     Sort,
     SubOperator,
+    ComposeCategorical,
 )
 from metasyn.distribution.categorical import MultinoulliDistribution, MultinoulliFitter
 from metasyn.distribution.constant import (
