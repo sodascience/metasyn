@@ -23,7 +23,7 @@ from metasyn.distribution import (
     IfThenElse,
     RegexFitter,
 )
-from metasyn.distribution.base import BaseFitter, VarLog, BaseDistribution
+from metasyn.distribution.base import BaseDistribution, BaseFitter, VarLog
 from metasyn.metaframe import MetaFrame
 from metasyn.privacy import BasicPrivacy
 from metasyn.registry import DistributionRegistry
@@ -108,6 +108,10 @@ def test_add_config():
         builder.add_config(Path("tests", "data", "actually_a_csv_file.sav"))
     with pytest.raises(ValueError):
         builder.add_config(Path("tests", "data", "unsupported_config.toml"))
+    with pytest.raises(ValueError):
+        builder.add_config({"config_version": "99.99"})
+    with pytest.raises(ValueError):
+        builder.add_config({"config_version": "1.0", "unknown_key": "unknown_value"})
 
 def test_default_distribution(builder):
     builder.defaults = {"distribution": {"discrete": DiscreteConstantDistribution(10)}}
@@ -173,10 +177,17 @@ def test_fit_log(tmpdir):
     assert (tmpdir / "test.csv").isfile()
     fitlog.save_csv(tmpdir / "test.md")
     assert (tmpdir / "test.md").isfile()
+    assert isinstance(str(fitlog), str)
     fitlog.reset()
     assert len(fitlog["test"].method) == 0
     assert isinstance(str(fitlog), str)
     assert isinstance(fitlog.to_dataframe(), pl.DataFrame)
+
+def test_fit_log_item():
+    fitlog = FitLog()
+    varlog = VarLog()
+    fitlog["test"] = varlog
+    assert fitlog.log["test"] == varlog
 
 def test_add_none_multiframe():
     builder = MultiFrameBuilder()

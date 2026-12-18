@@ -167,3 +167,7 @@ def test_multi_add_config():
     builder.add_dataframe(data["customers"])
     with pytest.raises(ValueError):
         builder.add_config(config_fp)
+    with pytest.raises(ValueError):
+        mfb.add_config({"config_version": "99.99"})
+    with pytest.raises(ValueError):
+        mfb.add_config({"config_version": "1.0"})
