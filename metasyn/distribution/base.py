@@ -16,6 +16,7 @@ which is used to set the class attributes of a distribution.
 
 from __future__ import annotations
 
+import random
 from abc import ABC, abstractclassmethod, abstractmethod
 from copy import deepcopy
 from dataclasses import dataclass, fields
@@ -503,6 +504,38 @@ class Sort(Operator):
     def from_dict(cls, dist_dict, reg) -> Operator:
         return cls(reg.convert_dist_dict(dist_dict["operands"][0]),
                    reverse=dist_dict.get("reverse", False))
+
+
+
+@dataclass
+class ComposeCategorical(Operator):
+    label_distribution: DistributionLike
+    counts: DistributionLike | Any
+
+    def compute(self, *args):  # noqa: ARG002
+        raise ValueError("Not available in one-by-one form.")
+
+    def draw_list(self, n, synth_dict: dict):
+        tot_counts = 0
+        labels = []
+        while tot_counts < n:
+            if isinstance(self.counts, DistributionLike):
+                new_count = self.counts.draw_single(synth_dict)
+            else:
+                new_count = self.counts
+            if isinstance(new_count, float):
+                new_count = round(new_count)
+            if not isinstance(new_count, int):
+                raise ValueError(f"Cannot use count with type ({type(new_count)}), use integer "
+                                 "distribution or value.")
+            new_count = self.counts.draw_single(synth_dict) if isinstance(self.counts, DistributionLike) else self.counts
+            labels = labels + (min(n-tot_counts, max(1, new_count))*[self.label_distribution.draw_single(synth_dict)])
+            tot_counts += new_count
+        random.shuffle(labels)
+        return labels
+
+    def dtype(self, var_builder_dict):
+        return self.label_distribution.dtype(var_builder_dict)
 
 
 
