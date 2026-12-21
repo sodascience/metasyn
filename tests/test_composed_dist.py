@@ -23,7 +23,7 @@ from metasyn.distribution import (
     StringConstantDistribution,
     TimeUniformDistribution,
 )
-from metasyn.distribution.base import BaseDistribution, DistributionLike, Operator
+from metasyn.distribution.base import BaseDistribution, DistributionLike, Operator, MapTo
 from metasyn.gmf import parse_gmf_dict
 from metasyn.metaframe import MetaFrame
 from metasyn.registry import DistributionRegistry
@@ -257,3 +257,22 @@ def test_iterative_distribution(tmpdir, save_load):
     assert df["fib"].dtype == pl.Int64
     assert df["fib"][9] == 55
     assert df["time"][9] == 10
+
+@mark.parametrize("pool_size", [1, 5, DiscreteUniformDistribution(2, 5)])
+def test_mapto(pool_size):
+    builder = MetaFrameBuilder(n_rows=2000, auto_add_column=True)
+    builder["company_id"].distribution = DiscreteUniformDistribution(0, 20)
+    builder["company_id"].var_type = "discrete"
+    builder["subcompany_id"].distribution = MapTo(
+        DiscreteUniformDistribution(0, 10**9), ColumnReference("company_id"), pool_size)
+    builder["subcompany_id"].var_type = "discrete"
+    df = builder.fit().synthesize(progress_bar=False)
+    sizes = df.group_by("company_id").agg(pl.col("subcompany_id").n_unique())["subcompany_id"]
+    if isinstance(pool_size, int):
+        assert sizes.n_unique() == 1  # 5, 5, 5, ... (or 1, 1, 1, ...)
+        assert sizes[0] == pool_size
+    else:
+        assert 1 < sizes.min() and sizes.max() <= 5
+        assert sizes.n_unique() > 1
+    
+

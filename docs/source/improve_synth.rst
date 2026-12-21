@@ -595,3 +595,21 @@ able to reference its own column with :class:`metasyn.distribution.base.ColumnRe
          {"name": "time-series", "distribution": ColumnReference("time_series", offset=-1, default=0) + ContinuousNormalDistribution(0, 1) + 0.02}
       ]
 
+Hierarchical distributions
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Sometimes datasets have a hierarchy: multiple rows share the same parent (a hospital, a company, a customer) and the child values belong to that parent. 
+The first time `MapTo` sees a source value, it draws a pool of values from the distribution. Every subsequent row with the same source value reuses values from that pool, ensuring consistency.
+
+Here is an example using `MapTo`:
+
+.. tab:: Python (MetaFrameBuilder)
+
+   .. code-block:: python
+
+      from metasyn.distribution.base import MapTo, ColumnReference
+      from metasyn.distribution.faker import FakerDistribution
+
+      builder["first_name"].distribution = MapTo(
+         distribution=FakerDistribution("first_name"), source_column=ColumnReference("last_name"), pool_size=3
+      )
