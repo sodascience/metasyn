@@ -76,7 +76,7 @@ jobs:
       run: |
         metasyn schema -o current_schema.json
         MD5_DATA=(`md5sum current_schema.json`)
-        [[ ${MD5_DATA[0]} == "aab71847a42f81128a0f2fc5d61908f5" ]]
+        [[ ${MD5_DATA[0]} == "3b06806e17cdd6fbea99cc8988e6326a" ]]
 
 
 

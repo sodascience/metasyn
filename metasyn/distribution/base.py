@@ -16,6 +16,7 @@ which is used to set the class attributes of a distribution.
 
 from __future__ import annotations
 
+import random
 from abc import ABC, abstractclassmethod, abstractmethod
 from copy import deepcopy
 from dataclasses import dataclass, fields
@@ -507,6 +508,81 @@ class Sort(Operator):
 
 
 @dataclass
+class Redraw(Operator):
+    """Reuse values multiple times.
+
+    This can be used to redraw values multiple times. So that for example a name exists more
+    than once.
+
+    Parameters
+    ----------
+    label_distribution:
+        Distribution that generates labels, like in the multinoulli distribution. For example,
+        this could be the :class:`FakerDistribution` that generates fake names.
+    counts:
+        How many times a label gets reused. This is incompatible with setting the num_labels
+        parameter. Using the counts variable will leave the number of labels to grow with
+        the size of the synthetic dataset.
+    num_labels:
+        How many labels will be generated. This is incompatible with setting the counts. Using
+        the num_labels parameter will leave the number of labels to grow with the size of the
+        synthetic dataset.
+
+    Raises
+    ------
+    ValueError
+        When both the counts and the num_labels are set or neither are set.
+    ValueError
+        When the distribution is drawn in one-by-one fashion.
+    TypeError
+        If the counts value cannot be converted to an integer.
+    """
+
+    label_distribution: DistributionLike
+    counts: DistributionLike | None | Any = None
+    num_labels: int | None = None
+
+    def __post_init__(self):
+        if self.num_labels is None and self.counts is None:
+            raise ValueError("Set either the number of labels (num_labels) or the counts "
+                             "(counts) for the Redraw distribution.")
+        if self.num_labels is not None and self.counts is not None:
+            raise ValueError("Cannot combine num_labels and counts arguments for Redraw "
+                             "distribution, use only one of the two.")
+
+    def compute(self, *args, **kwargs):  # noqa: ARG002
+        raise ValueError("Not available in one-by-one form.")
+
+    def draw_list(self, n, synth_dict: dict):
+        tot_counts = 0
+        labels: list[Any] = []
+        if self.counts is None:
+            counts = ((n - 1) // self.num_labels) + 1
+        else:
+            counts = self.counts
+        while tot_counts < n:
+            if isinstance(counts, DistributionLike):
+                new_count = counts.draw_single(synth_dict)
+            else:
+                new_count = counts
+            if isinstance(new_count, float):
+                new_count = round(new_count)
+            if not isinstance(new_count, int):
+                raise TypeError(f"Cannot use count with type ({type(new_count)}), use integer "
+                                 "distribution or value.")
+            new_count = (counts.draw_single(synth_dict)
+                         if isinstance(counts, DistributionLike) else counts)
+            labels = labels + (min(n-tot_counts, max(1, new_count))
+                               * [self.label_distribution.draw_single(synth_dict)])
+            tot_counts += new_count
+        random.shuffle(labels)
+        return labels
+
+    def dtype(self, var_builder_dict):
+        return self.label_distribution.dtype(var_builder_dict)
+
+
+@dataclass
 class IsNull(Operator):
     """Operator to test whether a column is None/null."""
 
@@ -821,9 +897,9 @@ class ColumnReference(DistributionLike):
         if self.offset == 0:
             return synth_dict[self.ref_name].to_list()
         if self.offset > 0:
-            return self.offset*[self.default] + synth_dict[self.ref_name].to_list()
+            return synth_dict[self.ref_name].to_list()[self.offset:] + self.offset*[self.default]
         else:
-            return synth_dict[self.ref_name].to_list() + self.offset*[self.default]
+            return (-self.offset)*[self.default] + synth_dict[self.ref_name].to_list()[:self.offset]
 
     @property
     def dependencies(self) -> set:
