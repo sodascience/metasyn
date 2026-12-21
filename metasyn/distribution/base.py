@@ -29,6 +29,7 @@ from numpy import typing as npt
 from metasyn.privacy import BasePrivacy
 from metasyn.util import get_dtype, get_var_type
 
+IMPOSSIBLE_VALUE_PENALTY = 30  # Log penalty, about 10^-13 chance
 
 def _get_dtype(dist_or_val, var_builder_dict):
     if isinstance(dist_or_val, DistributionLike):
