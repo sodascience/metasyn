@@ -555,7 +555,7 @@ class Redraw(Operator):
 
     def draw_list(self, n, synth_dict: dict):
         tot_counts = 0
-        labels = []
+        labels: list[Any] = []
         if self.counts is None:
             counts = ((n - 1) // self.num_labels) + 1
         else:
