@@ -18,10 +18,12 @@ from metasyn.distribution import (
     IsNull,
     MultinoulliDistribution,
     NADistribution,
+    Redraw,
     RegexDistribution,
     Sort,
     StringConstantDistribution,
     TimeUniformDistribution,
+    UniqueKeyDistribution,
 )
 from metasyn.distribution.base import BaseDistribution, DistributionLike, Operator
 from metasyn.gmf import parse_gmf_dict
@@ -90,6 +92,9 @@ def _compare_dist(dist_orig, dist_new):
         (IfThenElse(True, 1, 5.5), 1, "Object"),
         (Sort(ContinuousConstantDistribution(1)), 1.0, "Float64"),
         (Sort(DiscreteConstantDistribution(1), reverse=True), 1, "Int64"),
+        (Redraw(StringConstantDistribution("test"), counts=1), "test", "String"),
+        (Redraw(ContinuousConstantDistribution(1.95), counts=DiscreteConstantDistribution(3)), 1.95, "Float64"),
+        (Redraw(DiscreteConstantDistribution(123), num_labels=1), 123, "Int64"),
     ]
 )
 def test_composed_results(dist, result, dtype, tmpdir):
@@ -252,8 +257,27 @@ def test_iterative_distribution(tmpdir, save_load):
         mf = MetaFrame.load_json(mf_file)
     assert isinstance(mf, MetaFrame)
     df = mf.synthesize()
-    print(df)
-    print(mf)
     assert df["fib"].dtype == pl.Int64
     assert df["fib"][9] == 55
     assert df["time"][9] == 10
+
+def test_offset_reference():
+    builder = MetaFrameBuilder(auto_add_column=True, n_rows=10)
+    builder["time"].distribution = UniqueKeyDistribution(1, consecutive=True)
+    builder["time+1"].distribution = ColumnReference("time", offset=1, default=11)
+    builder["time-1"].distribution = ColumnReference("time", offset=-1, default=0)
+    df = builder.fit().synthesize()
+    print(df["time"] + 1)
+    print(df["time+1"])
+    assert (df["time"] + 1 == df["time+1"]).all()
+    assert (df["time"] - 1 == df["time-1"]).all()
+
+def test_redraw_errors():
+    with pytest.raises(ValueError):
+        Redraw(DiscreteConstantDistribution(1))
+    with pytest.raises(ValueError):
+        Redraw(DiscreteConstantDistribution(1), 1, 1)
+    with pytest.raises(TypeError):
+        Redraw(DiscreteConstantDistribution(1), "test").draw_list(10, {})
+    with pytest.raises(ValueError):
+        Redraw(DiscreteConstantDistribution(1), 1).draw_single({})

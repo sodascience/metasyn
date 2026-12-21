@@ -27,9 +27,9 @@ from metasyn.distribution.base import (
     OrOperator,
     PlusOperator,
     PowerOperator,
+    Redraw,
     Sort,
     SubOperator,
-    ComposeCategorical,
 )
 from metasyn.distribution.categorical import MultinoulliDistribution, MultinoulliFitter
 from metasyn.distribution.constant import (
@@ -107,13 +107,14 @@ builtin_fitters = [
     NAFitter,
 ]
 
-builtin_operators: list[Operator]= [  # type: ignore
+builtin_operators: list[Operator] = [  # type: ignore
     EqualsCondition, IfThenElse, PlusOperator, MultiplyOperator, DivideOperator,  # type: ignore
     SubOperator, PowerOperator, AndOperator, OrOperator, LessThanCondition, GreaterThanCondition,  # type: ignore
-    NotEqualsCondition, NotOperator, ColumnReference, IsNull, AsType, Sort  # type: ignore
+    NotEqualsCondition, NotOperator, ColumnReference, IsNull, AsType, Sort, Redraw  # type: ignore
 ]
 
 __all__ = [
+    "Redraw",
     "Sort",
     "EqualsCondition",
     "IfThenElse",
